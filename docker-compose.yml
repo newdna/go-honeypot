@@ -1,0 +1,35 @@
+services:
+  honeypot:
+    build: .
+    image: go-honeypot:latest
+    container_name: honeypot
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+      - "443:8443"
+    environment:
+      HP_SERVER_NAME: "localhost"   # CN of the self-signed cert; VPS hostname/IP
+      HP_MAX_LOG_MB: "100"          # per file
+      HP_MAX_LOG_FILES: "10"        # rotated files ~1.1 GB max
+      HP_MAX_CONNS: "512"           # PER PORT
+      HP_MAX_BODY_KB: "64"
+      GOMEMLIMIT: "200MiB"          # GC works harder before hitting the 256M hard limit
+    volumes:
+      - hpdata:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+          pids: 128
+    ulimts:
+      nofile: { soft: 4096, hard: 4096 }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  hpdata:
