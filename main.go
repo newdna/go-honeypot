@@ -86,5 +86,65 @@ func newServer(h http.Handler) *http.Server {
 type discard struct{}
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
 	
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	cfg := loadConfig()
 
+	events, err := newRotatingLog(cfg.logDir, "honeypot.jsonl", int64(cfg.maxLogMB)<<20, cfg.maxLogFiles)
+	if err != nil {
+		log.Fatalf("log: %v", err)
+	}
+	defer events.Close()
+
+	cert, err := loadOrCreateCert(cfg.certDir,cfg.serverName)
+	if err != nil {
+		log.Fatalf("cert: %v", err)
+	}
+
+	hp := &honeypot{log: events, maxBody: cfg.maxBody}
+
+	httpLn, err := net.Listen("tcp", cfg.httpAddr)
+	if err != nil {
+		log.Fatalf("listen https: %v", err)
+	}
+
+	httpSrv := newServer(hp.handler("http"))
+	httpsSrv := newServer(hp.handler("https"))
+	httpsSrv.TLSConfig = &tls.Config{
+		Certificates: 	[]tls.Certificate{cert},
+		MinVersion: 	tls.VersionTLS10, // accept old scanners too
+		NextProtos:		[]string{"h2", "http/1.1"},
+		GetConfigForClient: func(hi *tls.ClientHelloInfo) (*tls.Config, error) {
+			hp.onClientHello(hi)
+			return nil, nil
+		},
+	}
+
+	var wg sync.WaitGroup
+	serve := func(name string, fn func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := fn(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatalf("%s: %v", name, err)
+			}
+		}()
+	}
+	serve("http", func() error {
+		return httpSrv.Serve(newLimitListener(httpLn, cfg.maxConns, "http", nil))
+	})
+	serve("https", func() error {
+		return httpSrv.ServeTLS(newLimitListener(httpsLn, cfg.maxConns, "https", hp.onRawClose), "", "")
+	})
+	log.Printf("honeypot up: http=%s https=%s logs=%s", cfg.httpAddr, cfg.httpsAddr, cfg.logDir)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Printf("shutting down")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = httpSrv.Shutdown(ctx)
+	wg.Wait()
+}
 	
