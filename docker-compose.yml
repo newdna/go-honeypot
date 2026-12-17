@@ -26,7 +26,7 @@ services:
           cpus: "1.0"
           memory: 256M
           pids: 128
-    ulimts:
+    ulimits:
       nofile: { soft: 4096, hard: 4096 }
     logging:
       driver: json-file
