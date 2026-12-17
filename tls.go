@@ -1,4 +1,4 @@
-package make
+package main
 
 import (
 	"crypto/ecdsa"
@@ -31,7 +31,7 @@ func loadOrCreateCert(dir, name string) (tls.Certificate, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return tls.Certificate{}, err
 	}
-	key, err != ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return tls.Certificate{}, err
 	}

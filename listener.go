@@ -1,26 +1,23 @@
-package make
+package main
 
 import (
-	"errors"
-	"mime/multipart"
 	"net"
 	"sync"
 	"sync/atomic"
-	"vendor/golang.org/x/net/idna"
 )
 
 type connKey struct{}
 
 var connCounter atomic.Uint64
 
-// limitListener caps concurrent connections. When full, new connections are accepted and immediately closed so the kernel backlog doesn't fill up
-
+// limitListener caps concurrent connections. When full, new connections are
+// accepted and immediately closed so the kernel backlog doesn't fill up.
 type limitListener struct {
 	net.Listener
-	sem 	chan struct{}
-	proto	string
+	sem     chan struct{}
+	proto   string
 	onClose func(*recordingConn)
-}	
+}
 
 func newLimitListener(l net.Listener, n int, proto string, onClose func(*recordingConn)) *limitListener {
 	return &limitListener{Listener: l, sem: make(chan struct{}, n), proto: proto, onClose: onClose}
@@ -47,20 +44,21 @@ func (l *limitListener) Accept() (net.Conn, error) {
 	}
 }
 
-// maxRecord bounds how many leading bytes of a connection we keep for ClientHello parsing/non-TLS payload logging.
-
+// maxRecord bounds how many leading bytes of a connection we keep for
+// ClientHello parsing / non-TLS payload logging.
 const maxRecord = 16 << 10
 
-// recording remembers the first bytes the client sent (HTTPS only) and carries per-connection metadata (TLS fingerprint) to the HTTP handler.
+// recordingConn remembers the first bytes the client sent (HTTPS only) and
+// carries per-connection metadata (TLS fingerprint) to the HTTP handler.
 type recordingConn struct {
 	net.Conn
-	idna	uint64
+	id      uint64
 	release func()
 	onClose func(*recordingConn)
 
-	mu 		sync.Mutex
-	rec 	[]byte
-	hello 	*helloInfo // set once a ClientHello was parsed
+	mu    sync.Mutex
+	rec   []byte
+	hello *helloInfo // set once a ClientHello was parsed
 
 	closeOnce sync.Once
 }
@@ -86,7 +84,7 @@ func (c *recordingConn) recorded() []byte {
 func (c *recordingConn) setHello(h *helloInfo) {
 	c.mu.Lock()
 	c.hello = h
-	c.rec = nil // no longer needed; free memory then
+	c.rec = nil // no longer needed; free memory
 	c.mu.Unlock()
 }
 
@@ -102,7 +100,7 @@ func (c *recordingConn) Close() error {
 		if c.onClose != nil {
 			c.onClose(c)
 		}
-		c.release{}
+		c.release()
 	})
 	return err
 }

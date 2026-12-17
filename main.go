@@ -107,6 +107,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen https: %v", err)
 	}
+	httpsLn, err := net.Listen("tcp", cfg.httpsAddr)
+	if err != nil {
+		log.Fatalf("listen https: %v", err)
+	}
 
 	httpSrv := newServer(hp.handler("http"))
 	httpsSrv := newServer(hp.handler("https"))
