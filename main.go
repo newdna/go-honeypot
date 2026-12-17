@@ -138,7 +138,7 @@ func main() {
 		return httpSrv.Serve(newLimitListener(httpLn, cfg.maxConns, "http", nil))
 	})
 	serve("https", func() error {
-		return httpSrv.ServeTLS(newLimitListener(httpsLn, cfg.maxConns, "https", hp.onRawClose), "", "")
+		return httpsSrv.ServeTLS(newLimitListener(httpsLn, cfg.maxConns, "https", hp.onRawClose), "", "")
 	})
 	log.Printf("honeypot up: http=%s https=%s logs=%s", cfg.httpAddr, cfg.httpsAddr, cfg.logDir)
 
